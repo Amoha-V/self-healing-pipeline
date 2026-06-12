@@ -1,0 +1,6 @@
+customer_name,age,product,quantity,revenue,sale_date
+Alice Johnson,28,Laptop,1,999.99,2026-05-01
+Bob Smith,35,Mouse,2,49.98,2026-05-01
+Carol White,22,Keyboard,1,79.99,2026-05-01
+David Brown,41,Monitor,1,349.99,2026-05-02
+Eva Davis,30,Laptop,2,1999.98,2026-05-02

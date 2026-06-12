@@ -1,0 +1,33 @@
+schemas:
+  sales_schema:
+    columns:
+      customer_id:
+        dtype: int64
+        nullable: false
+        description: Unique customer identifier
+      customer_name:
+        dtype: object
+        nullable: false
+        description: Full name of customer
+      age:
+        dtype: int64
+        nullable: false
+        description: Customer age in years
+      product:
+        dtype: object
+        nullable: false
+        description: Product name
+      quantity:
+        dtype: int64
+        nullable: false
+        description: Number of units purchased
+      revenue:
+        dtype: float64
+        nullable: false
+        description: Revenue in USD
+      sale_date:
+        dtype: object
+        nullable: false
+        description: Date of sale (YYYY-MM-DD)
+    row_count_min: 1
+    primary_key: customer_id

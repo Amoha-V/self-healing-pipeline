@@ -1,0 +1,10 @@
+customer_id,customer_name,age,product,quantity,revenue,sale_date
+2,Bob Smith,35.0,Mouse,2,49.98,2026-05-01
+3,Carol White,22.0,Keyboard,1,79.99,2026-05-01
+4,David Brown,41.0,Monitor,1,349.99,2026-05-02
+5,Eva Davis,30.0,Laptop,2,1999.98,2026-05-02
+6,Frank Wilson,26.0,Headphones,1,149.99,2026-05-03
+7,Grace Lee,33.0,Mouse,3,74.97,2026-05-03
+8,Henry Clark,45.0,Keyboard,2,159.98,2026-05-04
+9,Iris Martin,29.0,Monitor,1,349.99,2026-05-04
+10,Jack Taylor,38.0,Laptop,1,999.99,2026-05-05

@@ -1,0 +1,30 @@
+pipeline_id: sales_etl
+owner: analytics_team
+source: data/broken
+destination: data/fixed
+staging_path: data/staging
+
+pipelines:
+  - name: sales_etl
+    description: Daily sales data ingestion and transformation
+    source_file: sales_latest.csv
+    expected_schema: sales_schema
+    transforms:
+      - validate_types
+      - drop_duplicates
+      - fill_nulls
+    on_failure: trigger_agent
+
+historical_fixes:
+  - error: "type_mismatch"
+    pattern: "could not convert string to int"
+    solution: "df['{column}'] = df['{column}'].astype({dtype})"
+  - error: "missing_column"
+    pattern: "KeyError"
+    solution: "df['{column}'] = df.get('{column}', default_value)"
+  - error: "null_values"
+    pattern: "IntegerNA"
+    solution: "df['{column}'] = df['{column}'].fillna(0)"
+  - error: "duplicate_rows"
+    pattern: "duplicate"
+    solution: "df = df.drop_duplicates(subset=['{column}'])"
