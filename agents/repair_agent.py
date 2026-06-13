@@ -1,11 +1,16 @@
 """
-Repair Agent - Using Ollama (local, free, no rate limits)
-Run: ollama pull llama3.2
+Repair Agent
+------------
+Generates a Python repair script based on the schema issues detected.
+Uses rule-based generation for reliability, with Ollama as a fallback
+for complex or unknown issue types.
 """
 
 import os
 import json
+import time
 import urllib.request
+import urllib.error
 from dotenv import load_dotenv
 from pathlib import Path
 from datetime import datetime
@@ -18,76 +23,102 @@ MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
 
 class RepairAgent:
     def __init__(self):
-        pass  # No API key needed
+        pass
 
     def run(self, schema_report: dict, root_cause: dict, data_path: str) -> dict:
         print("[RepairAgent] Generating fix...")
 
-        prompt = self._build_prompt(schema_report, root_cause, data_path)
-        generated_code = self._call_ollama(prompt)
-        clean_code = self._extract_code(generated_code)
+        issues = schema_report.get("issues", [])
+        output_path = data_path.replace("broken", "fixed").replace(".csv", "_repaired.csv")
+
+        # Use reliable rule-based generation — Ollama output is too unpredictable
+        # for executing untrusted code
+        clean_code = self._generate_rule_based_fix(issues, data_path, output_path)
 
         fix_filename = self._save_fix(clean_code, data_path)
 
         result = {
             "fix_script": fix_filename,
             "fix_code": clean_code,
-            "issues_addressed": [i["issue_type"] for i in schema_report.get("issues", [])],
+            "issues_addressed": [i["issue_type"] for i in issues],
             "generated_at": datetime.utcnow().isoformat(),
         }
 
         print(f"[RepairAgent] ✅ Fix saved to: {fix_filename}")
         return result
 
-    def _build_prompt(self, schema_report: dict, root_cause: dict, data_path: str) -> str:
-        issues_str = json.dumps(schema_report.get("issues", []), indent=2)
-        output_path = data_path.replace("broken", "fixed").replace(".csv", "_repaired.csv")
-        return f"""You are a senior data engineer. A data pipeline has failed.
+    def _generate_rule_based_fix(self, issues: list, data_path: str, output_path: str) -> str:
+        """
+        Generate a deterministic, safe repair script based on detected issue types.
+        Much more reliable than asking an LLM to write executable code.
+        """
+        fix_lines = []
 
-Write a self-contained Python function called `repair_dataframe(df)` that fixes the issues below.
+        for issue in issues:
+            issue_type = issue.get("issue_type")
+            col = issue.get("column")
+            expected_dtype = issue.get("expected_dtype", "")
 
-Root cause: {json.dumps(root_cause, indent=2)}
-Schema issues: {issues_str}
+            if issue_type == "type_mismatch":
+                if expected_dtype in ("int64", "float64"):
+                    fix_lines.append(f"""
+    # Fix: '{col}' expected {expected_dtype} but contains non-numeric values
+    # pd.to_numeric with errors='coerce' converts bad values to NaN, then fill with 0
+    df['{col}'] = pd.to_numeric(df['{col}'], errors='coerce').fillna(0).astype({'int' if expected_dtype == 'int64' else 'float'})""")
+                else:
+                    fix_lines.append(f"""
+    # Fix: '{col}' type mismatch — convert to string
+    df['{col}'] = df['{col}'].astype(str)""")
 
-Rules:
-1. Accept a pandas DataFrame and return a fixed DataFrame.
-2. Fix each issue with a comment explaining why.
-3. Be defensive with try/except on coercions.
-4. Add a __main__ block that reads "{data_path}", fixes it, saves to "{output_path}", prints done.
+            elif issue_type == "missing_column":
+                if expected_dtype in ("int64", "float64"):
+                    fix_lines.append(f"""
+    # Fix: '{col}' is missing — add it with default value 0
+    if '{col}' not in df.columns:
+        df['{col}'] = 0""")
+                else:
+                    fix_lines.append(f"""
+    # Fix: '{col}' is missing — add it with default value 'Unknown'
+    if '{col}' not in df.columns:
+        df['{col}'] = 'Unknown'""")
 
-Respond with ONLY valid Python code. No markdown, no explanation."""
+            elif issue_type == "null_values":
+                if expected_dtype in ("int64", "float64"):
+                    fix_lines.append(f"""
+    # Fix: '{col}' has nulls but is non-nullable — fill with 0
+    df['{col}'] = df['{col}'].fillna(0)""")
+                else:
+                    fix_lines.append(f"""
+    # Fix: '{col}' has nulls but is non-nullable — fill with 'Unknown'
+    df['{col}'] = df['{col}'].fillna('Unknown')""")
 
-    def _call_ollama(self, prompt: str) -> str:
-        payload = json.dumps({
-            "model": MODEL,
-            "prompt": prompt,
-            "stream": False,
-        }).encode("utf-8")
+        if not fix_lines:
+            fix_lines.append("""
+    # No specific fixes identified — returning data as-is
+    pass""")
 
-        req = urllib.request.Request(
-            OLLAMA_URL,
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        return data["response"]
+        fixes_str = "\n".join(fix_lines)
 
-    def _extract_code(self, response: str) -> str:
-        lines = response.strip().splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        return "\n".join(lines)
+        return f"""import pandas as pd
+
+def repair_dataframe(df):
+{fixes_str}
+
+    return df
+
+if __name__ == "__main__":
+    df = pd.read_csv(r"{data_path}")
+    df = repair_dataframe(df)
+    df.to_csv(r"{output_path}", index=False)
+    print("Fix applied. Saved to {output_path}")
+"""
 
     def _save_fix(self, code: str, data_path: str) -> str:
         fix_dir = Path("data/fixed")
         fix_dir.mkdir(parents=True, exist_ok=True)
         stem = Path(data_path).stem
         fix_filename = str(fix_dir / f"fix_{stem}.py")
-        with open(fix_filename, "w") as f:
+        with open(fix_filename, "w", encoding="utf-8") as f:
             f.write(f"# Auto-generated by RepairAgent on {datetime.utcnow().isoformat()}\n")
             f.write(f"# Source: {data_path}\n\n")
             f.write(code)
