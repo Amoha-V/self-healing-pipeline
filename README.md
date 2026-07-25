@@ -18,6 +18,8 @@ Repair Agent       →  Uses Claude to generate a Python fix (e.g. astype, filln
 Validator Agent    →  Runs the fix on a staging slice, checks row counts and types
         ↓
 GitHub Agent       →  Commits the fix and opens a Pull Request with full context
+        ↓
+Notion Agent       →  Logs the incident (status, root cause, fix, PR link) to a live Notion dashboard
 ```
 
 ## Tech Stack
@@ -32,6 +34,7 @@ GitHub Agent       →  Commits the fix and opens a Pull Request with full conte
 | Config | YAML |
 | Tests | pytest |
 | Deployment | Docker + docker-compose |
+| Incident Dashboard | Notion API |
 
 ## Project Structure
 
@@ -44,7 +47,8 @@ self-healing-pipeline/
 │   ├── schema_agent.py           # Diffs expected vs actual schema
 │   ├── repair_agent.py           # Generates code fix via LLM
 │   ├── validator_agent.py        # Validates fix on staging data
-│   └── github_agent.py           # Creates PR with fix
+│   ├── github_agent.py           # Creates PR with fix
+│   └── notion_agent.py           # Logs incident to a live Notion dashboard
 ├── pipeline/
 │   ├── __init__.py
 │   ├── dag_runner.py             # Simulated Airflow DAG runner
@@ -113,6 +117,24 @@ python main.py
 | Type mismatch | `--mode type_mismatch` | `age` becomes string | Adds `astype(int)` |
 | Missing column | `--mode missing_column` | `customer_id` dropped | Adds column mapping |
 | Null injection | `--mode null_values` | Nulls in `revenue` | Adds `fillna(0)` |
+
+## Notion Integration
+
+Every pipeline run is logged to a **Pipeline Incidents** database in Notion — status, root cause, confidence score, affected column, generated fix, PR link, and timestamp — giving you a live dashboard of every failure the agent has handled.
+
+📋 **Live dashboard:** [Pipeline Incidents on Notion](https://app.notion.com/p/37ee3beaf65d81a38a30cc435b186b47?v=37ee3beaf65d81c78286000c4c20e8dd&p=37fe3beaf65d811eb7c3ee8e7def72cb&pm=s)
+
+**Setup:**
+1. Go to [notion.so/my-integrations](https://www.notion.so/my-integrations) and create an integration → copy the token
+2. Create (or open) a Notion page and share it with your integration
+3. Copy the page ID from the page URL
+4. Add to `.env`:
+   ```
+   NOTION_TOKEN=your_integration_token
+   NOTION_PAGE_ID=your_page_id
+   ```
+
+If these variables aren't set, the Notion Agent is skipped automatically and the rest of the pipeline runs normally.
 
 ## Deployment
 
